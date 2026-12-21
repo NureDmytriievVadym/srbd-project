@@ -1,0 +1,9 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+.svelte-kit/
+build/
+dist/
+.DS_Store

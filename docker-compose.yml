@@ -1,0 +1,63 @@
+services:
+  # Накладає 01_schema.sql, 02_seed.sql, 03_lab1_objects.sql, 04_triggers.sql
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: playerstats-db-init
+    entrypoint: ["/bin/bash", "/db/init.sh"]
+    environment:
+      MSSQL_HOST: ${MSSQL_HOST:-mssql}
+      MSSQL_PORT: 1433
+      MSSQL_USER: ${MSSQL_USER:-sa}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_DATABASE: ${MSSQL_DATABASE:-lb1}
+    volumes:
+      # :z потрібен на SELinux-системах (Fedora), щоб контейнер міг читати скрипти
+      - ./db:/db:ro,z
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  backend:
+    build: ./backend
+    container_name: playerstats-backend
+    ports:
+      - "8000:8000"
+    environment:
+      MSSQL_HOST: ${MSSQL_HOST:-mssql}
+      MSSQL_PORT: 1433
+      MSSQL_USER: ${MSSQL_USER:-sa}
+      MSSQL_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_DATABASE: ${MSSQL_DATABASE:-lb1}
+      MSSQL_DRIVER: ${MSSQL_DRIVER:-ODBC Driver 18 for SQL Server}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+
+  frontend:
+    build: ./frontend
+    container_name: playerstats-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    depends_on:
+      - backend
+
+  # Опційно: власний SQL Server, якщо наявний контейнер mssql не запущено.
+  mssql:
+    profiles: ["full"]
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: playerstats-mssql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - playerstats_mssql_vol:/var/opt/mssql
+
+volumes:
+  playerstats_mssql_vol:
+    driver: local
